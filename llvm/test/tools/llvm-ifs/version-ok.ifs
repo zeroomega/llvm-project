@@ -1,7 +1,11 @@
-# RUN: llvm-ifs --input-format=IFS --output-ifs - %s %S/object.ifs
+# RUN: llvm-ifs --input-format=IFS --output-ifs - %s %S/object.ifs | FileCheck %s
+# RUN: llvm-ifs --input-format=IFS --output-ifs - %S/object.ifs %s | FileCheck %s
+
+# CHECK:      --- !ifs-v1
+# CHECK-NEXT: IfsVersion:      3.1
 
 --- !ifs-v1
-IfsVersion: 3.0
+IfsVersion: 3.1
 Target:          x86_64-unknown-linux-gnu
 Symbols:
   - { Name: a, Type: Func }

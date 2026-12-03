@@ -10,4 +10,4 @@ Symbols: []
 # uses the latest tbe writer by default.
 
 # CHECK:      --- !ifs-v1
-# CHECK-NEXT: IfsVersion: 3.0
+# CHECK-NEXT: IfsVersion: 3.1
