@@ -509,6 +509,55 @@ TEST(ElfYamlTextAPI, YAMLVersionedSymbols) {
   compareByLine(Result, ExpectedOut);
 }
 
+TEST(ElfYamlTextAPI, YAMLWritesInvalidVersionedSymbols) {
+  auto MakeStub = [](std::vector<IFSSymbol> Symbols) {
+    IFSStub Stub;
+    Stub.IfsVersion = VersionTuple(3, 2);
+    Stub.Target.Arch = ELF::EM_X86_64;
+    Stub.Target.BitWidth = IFSBitWidthType::IFS64;
+    Stub.Target.Endianness = IFSEndiannessType::Little;
+    Stub.Target.ObjectFormat = "ELF";
+    Stub.Symbols = std::move(Symbols);
+    return Stub;
+  };
+  auto MakeFunc = [](StringRef Name, StringRef Version = "",
+                     bool Default = false, bool Undefined = false) {
+    IFSSymbol Sym(Name.str());
+    Sym.Type = IFSSymbolType::Func;
+    Sym.Version = std::string(Version);
+    Sym.Default = Default;
+    Sym.Undefined = Undefined;
+    return Sym;
+  };
+
+  std::string Out;
+  raw_string_ostream OS(Out);
+
+  ASSERT_THAT_ERROR(
+      writeIFSToOutputStream(OS, MakeStub({MakeFunc("unversioned", "", true)})),
+      FailedWithMessage("IFS symbol 'unversioned' cannot be marked Default "
+                        "without a defined Version"));
+  ASSERT_THAT_ERROR(
+      writeIFSToOutputStream(OS, MakeStub({MakeFunc("ext", "V1", true, true)})),
+      FailedWithMessage("IFS symbol 'ext' cannot be marked Default without a "
+                        "defined Version"));
+  ASSERT_THAT_ERROR(
+      writeIFSToOutputStream(OS, MakeStub({MakeFunc("foo", "V1", true),
+                                           MakeFunc("foo", "V2", true)})),
+      FailedWithMessage("IFS symbol 'foo' has multiple default definitions"));
+  ASSERT_THAT_ERROR(
+      writeIFSToOutputStream(
+          OS, MakeStub({MakeFunc("foo"), MakeFunc("foo", "V1", true)})),
+      FailedWithMessage("IFS symbol 'foo' has multiple default definitions"));
+  EXPECT_TRUE(Out.empty());
+
+  IFSStub ValidStub = MakeStub({MakeFunc("foo", "V1"),
+                                MakeFunc("foo", "V2", true),
+                                MakeFunc("ext", "V1", false, true),
+                                MakeFunc("ext", "V2", false, true)});
+  ASSERT_THAT_ERROR(writeIFSToOutputStream(OS, ValidStub), Succeeded());
+}
+
 TEST(ElfYamlTextAPI, ELFUniqueStubRoundTrip) {
   SmallString<128> TempPath;
   ASSERT_FALSE(sys::fs::createTemporaryFile("ifs-unique", "so", TempPath));

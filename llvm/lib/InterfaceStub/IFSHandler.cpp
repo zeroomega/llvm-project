@@ -7,6 +7,7 @@
 //===-----------------------------------------------------------------------===/
 
 #include "llvm/InterfaceStub/IFSHandler.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
@@ -183,6 +184,35 @@ bool usesTriple(StringRef Buf) {
   return true;
 }
 
+static Error validateIFSSymbols(ArrayRef<IFSSymbol> Symbols,
+                                bool AllowUnknownType) {
+  StringMap<StringRef> DefaultVersionByName;
+  for (const IFSSymbol &Item : Symbols) {
+    if (!AllowUnknownType && Item.Type == IFSSymbolType::Unknown)
+      return createStringError(
+          std::make_error_code(std::errc::invalid_argument),
+          "IFS symbol type for symbol '" + Item.Name + "' is unsupported");
+    if (Item.Weak && Item.Unique)
+      return createStringError(
+          std::make_error_code(std::errc::invalid_argument),
+          "IFS symbol '" + Item.Name + "' cannot be both Weak and Unique");
+    if (Item.Default && (Item.Version.empty() || Item.Undefined))
+      return createStringError(
+          std::make_error_code(std::errc::invalid_argument),
+          "IFS symbol '" + Item.Name +
+              "' cannot be marked Default without a defined Version");
+    if (!Item.Undefined && (Item.Default || Item.Version.empty())) {
+      auto [DI, Inserted] =
+          DefaultVersionByName.try_emplace(Item.Name, Item.Version);
+      if (!Inserted && DI->second != Item.Version)
+        return createStringError(
+            std::make_error_code(std::errc::invalid_argument),
+            "IFS symbol '" + Item.Name + "' has multiple default definitions");
+    }
+  }
+  return Error::success();
+}
+
 Expected<std::unique_ptr<IFSStub>> ifs::readIFSFromBuffer(StringRef Buf) {
   yaml::Input YamlIn(Buf);
   std::unique_ptr<IFSStubTriple> Stub(new IFSStubTriple());
@@ -206,42 +236,16 @@ Expected<std::unique_ptr<IFSStub>> ifs::readIFSFromBuffer(StringRef Buf) {
           "IFS arch '" + *Stub->Target.ArchString + "' is unsupported");
     Stub->Target.Arch = eMachine;
   }
-  StringMap<StringRef> DefaultVersionByName;
-  for (const auto &Item : Stub->Symbols) {
-    if (Item.Type == IFSSymbolType::Unknown)
-      return createStringError(
-          std::make_error_code(std::errc::invalid_argument),
-          "IFS symbol type for symbol '" + Item.Name + "' is unsupported");
-    if (Item.Weak && Item.Unique)
-      return createStringError(
-          std::make_error_code(std::errc::invalid_argument),
-          "IFS symbol '" + Item.Name + "' cannot be both Weak and Unique");
-    if (Item.Default && (Item.Version.empty() || Item.Undefined))
-      return createStringError(
-          std::make_error_code(std::errc::invalid_argument),
-          "IFS symbol '" + Item.Name +
-              "' cannot be marked Default without a defined Version");
-    if (!Item.Undefined && (Item.Default || Item.Version.empty())) {
-      auto [DI, Inserted] =
-          DefaultVersionByName.try_emplace(Item.Name, Item.Version);
-      if (!Inserted && DI->second != Item.Version)
-        return createStringError(
-            std::make_error_code(std::errc::invalid_argument),
-            "IFS symbol '" + Item.Name + "' has multiple default definitions");
-    }
-  }
+  if (Error E = validateIFSSymbols(Stub->Symbols, /*AllowUnknownType=*/false))
+    return std::move(E);
   return std::move(Stub);
 }
 
 Error ifs::writeIFSToOutputStream(raw_ostream &OS, const IFSStub &Stub) {
   if (Error E = validateIFSVersion(Stub, Stub.IfsVersion))
     return E;
-  for (const IFSSymbol &Item : Stub.Symbols) {
-    if (Item.Weak && Item.Unique)
-      return createStringError(
-          std::make_error_code(std::errc::invalid_argument),
-          "IFS symbol '" + Item.Name + "' cannot be both Weak and Unique");
-  }
+  if (Error E = validateIFSSymbols(Stub.Symbols, /*AllowUnknownType=*/true))
+    return E;
   yaml::Output YamlOut(OS, nullptr, /*WrapColumn =*/0);
   std::unique_ptr<IFSStubTriple> CopyStub(new IFSStubTriple(Stub));
   if (Stub.Target.Arch) {
