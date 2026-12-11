@@ -4,19 +4,19 @@
 ## undefined symbols.
 
 ## 1. Single IFS file with two Default: true versions for the same symbol.
-# RUN: %python -c "import sys; open(sys.argv[1], 'w').write('--- !ifs-v1\nIfsVersion: 3.0\nTarget: x86_64-unknown-linux-gnu\nSymbols:\n  - { Name: foo, Version: V1, Type: Func, Default: true }\n  - { Name: foo, Version: V2, Type: Func, Default: true }\n...\n')" %t.single_two_def.ifs
+# RUN: %python -c "import sys; open(sys.argv[1], 'w').write('--- !ifs-v1\nIfsVersion: 3.2\nTarget: x86_64-unknown-linux-gnu\nSymbols:\n  - { Name: foo, Version: V1, Type: Func, Default: true }\n  - { Name: foo, Version: V2, Type: Func, Default: true }\n...\n')" %t.single_two_def.ifs
 # RUN: not llvm-ifs --input-format=IFS --output-ifs=- %t.single_two_def.ifs 2>&1 | FileCheck %s --check-prefix=SINGLE-ERR
 
 ## 2. Single IFS file mixing unversioned and Default: true definitions.
-# RUN: %python -c "import sys; open(sys.argv[1], 'w').write('--- !ifs-v1\nIfsVersion: 3.0\nTarget: x86_64-unknown-linux-gnu\nSymbols:\n  - { Name: foo, Type: Func }\n  - { Name: foo, Version: V1, Type: Func, Default: true }\n...\n')" %t.single_unver_def.ifs
+# RUN: %python -c "import sys; open(sys.argv[1], 'w').write('--- !ifs-v1\nIfsVersion: 3.2\nTarget: x86_64-unknown-linux-gnu\nSymbols:\n  - { Name: foo, Type: Func }\n  - { Name: foo, Version: V1, Type: Func, Default: true }\n...\n')" %t.single_unver_def.ifs
 # RUN: not llvm-ifs --input-format=IFS --output-ifs=- %t.single_unver_def.ifs 2>&1 | FileCheck %s --check-prefix=SINGLE-ERR
 
 # SINGLE-ERR: error: IFS symbol 'foo' has multiple default definitions
 
 ## 3. Merging two IFS files with conflicting Default: true versions (V1 vs V2),
 ##    and merging two IFS files with identical Default: true version (V1 == V1).
-# RUN: %python -c "import sys; open(sys.argv[1], 'w').write('--- !ifs-v1\nIfsVersion: 3.0\nTarget: x86_64-unknown-linux-gnu\nSymbols:\n  - { Name: foo, Version: V1, Type: Func, Default: true }\n...\n')" %t.v1.ifs
-# RUN: %python -c "import sys; open(sys.argv[1], 'w').write('--- !ifs-v1\nIfsVersion: 3.0\nTarget: x86_64-unknown-linux-gnu\nSymbols:\n  - { Name: foo, Version: V2, Type: Func, Default: true }\n...\n')" %t.v2.ifs
+# RUN: %python -c "import sys; open(sys.argv[1], 'w').write('--- !ifs-v1\nIfsVersion: 3.2\nTarget: x86_64-unknown-linux-gnu\nSymbols:\n  - { Name: foo, Version: V1, Type: Func, Default: true }\n...\n')" %t.v1.ifs
+# RUN: %python -c "import sys; open(sys.argv[1], 'w').write('--- !ifs-v1\nIfsVersion: 3.2\nTarget: x86_64-unknown-linux-gnu\nSymbols:\n  - { Name: foo, Version: V2, Type: Func, Default: true }\n...\n')" %t.v2.ifs
 # RUN: %python -c "import sys; open(sys.argv[1], 'w').write('--- !ifs-v1\nIfsVersion: 3.0\nTarget: x86_64-unknown-linux-gnu\nSymbols:\n  - { Name: foo, Type: Func }\n...\n')" %t.unver.ifs
 # RUN: not llvm-ifs --input-format=IFS --output-ifs=- %t.v1.ifs %t.v2.ifs 2>&1 | FileCheck %s --check-prefix=MERGE-V1-V2
 # RUN: not llvm-ifs --input-format=IFS --output-ifs=- %t.unver.ifs %t.v1.ifs 2>&1 | FileCheck %s --check-prefix=MERGE-UNVER-V1

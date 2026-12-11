@@ -16,7 +16,7 @@
 # RUN: not llvm-ifs --input-format=ELF --output-ifs=- %t.missing_num.so 2>&1 | FileCheck %s --check-prefix=MISSING-NUM
 
 # CHECK-IFS:      --- !ifs-v1
-# CHECK-IFS-NEXT: IfsVersion:      3.0
+# CHECK-IFS-NEXT: IfsVersion:      3.2
 # CHECK-IFS-NEXT: SoName:          libdynver.so
 # CHECK-IFS-NEXT: Target:          { ObjectFormat: ELF, Arch: x86_64, Endianness: little, BitWidth: 64 }
 # CHECK-IFS-NEXT: Symbols:

@@ -334,7 +334,9 @@ Error ifs::validateIFSTarget(IFSStub &Stub, bool ParseTriple) {
 VersionTuple ifs::getMinimumIFSVersion(const IFSStub &Stub) {
   VersionTuple MinVersion(IFSVersionCurrent.getMajor(), 0);
   for (const IFSSymbol &Item : Stub.Symbols) {
-    if (Item.Unique)
+    if (!Item.Version.empty() || Item.Default)
+      MinVersion = std::max(MinVersion, VersionTuple(3, 2));
+    else if (Item.Unique)
       MinVersion = std::max(MinVersion, VersionTuple(3, 1));
   }
   return MinVersion;
@@ -347,6 +349,14 @@ Error ifs::validateIFSVersion(const IFSStub &Stub,
         "IFS version " + Version.getAsString() + " is unsupported.",
         std::make_error_code(std::errc::invalid_argument));
   for (const IFSSymbol &Item : Stub.Symbols) {
+    if ((!Item.Version.empty() || Item.Default) &&
+        Version < VersionTuple(3, 2))
+      return createStringError(
+          std::make_error_code(std::errc::invalid_argument),
+          "IFS symbol '" + Item.Name +
+              "' uses symbol versioning, which requires IFS version 3.2 or "
+              "later (got " +
+              Version.getAsString() + ")");
     if (Item.Unique && Version < VersionTuple(3, 1))
       return createStringError(
           std::make_error_code(std::errc::invalid_argument),

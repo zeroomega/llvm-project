@@ -23,7 +23,7 @@ by the {program}`llvm-ifs`:
 
 ```
 --- !ifs-v1
-IFSVersion: 3.1
+IFSVersion: 3.2
 SoName: libtest.so /* Optional */
 Target: x86_64-unknown-linux-gnu   /* Optional, format 1, same format as llvm target triple */
 Target: { Arch: x86_64, Endianness: little, Bitwidth: 64 } /* Optional, format 2 */
@@ -54,10 +54,10 @@ Symbols:
 - `Symbols`: A collection of all data needed to link objects for each symbol, sorted by name in ascending order.
 
   - `Name`: Symbol name.
-  - `Version` (optional): Symbol version.
+  - `Version` (optional, IFS 3.2+): Symbol version.
   - `Type`: Whether the symbol is an object, function, no-type, thread local storage, or unknown. Symbol types not explicitly supported are mapped as unknown to improve signal-to-noise ratio.
   - `Size`: The size of the symbol in question, doesn't apply to functions, and is optional for NoType symbols.
-  - `Default`: Whether or not a defined versioned symbol is the default (`@@Version`) version in this shared object file. Defaults to `false` (emitting a non-default `@Version` symbol when `Version` is specified).
+  - `Default` (optional, IFS 3.2+): Whether or not a defined versioned symbol is the default (`@@Version`) version in this shared object file. Defaults to `false` (emitting a non-default `@Version` symbol when `Version` is specified).
   - `Undefined`: Whether or not the symbol is defined in this shared object file.
   - `Weak` (optional): Whether or not the symbol uses weak binding (`STB_WEAK`). Mutually exclusive with `Unique: true`; omitting both `Weak` and `Unique` (or setting both to `false`) implies standard global binding (`STB_GLOBAL`).
   - `Unique` (optional, IFS 3.1+): Whether or not the symbol uses GNU unique global binding (`STB_GNU_UNIQUE`). Mutually exclusive with `Weak: true`; omitting both `Weak` and `Unique` (or setting both to `false`) implies standard global binding (`STB_GLOBAL`). When any symbol specifies `Unique: true`, generated ELF stubs emit `STB_GNU_UNIQUE` for unique symbols and set `EI_OSABI` to `ELFOSABI_GNU`.
@@ -130,13 +130,14 @@ Specify the IFS version to emit for text IFS output. Accepted values are:
   or subminor versions to `<major>.<minor>`. For ELF inputs, emit the minimum
   IFS version required by the features present in the output stub.
 - `minimal`: Emit the minimum IFS version required by the features present in
-  the output stub (for example, `3.0` when no 3.1+ features such as
-  `Unique: true` are present, or `3.1` otherwise).
+  the output stub (for example, `3.0` when no 3.1+ features are present, `3.1`
+  for `Unique: true`, or `3.2` for symbol versioning via `Version`/`Default`).
 - `latest`: Always emit the latest supported IFS version.
 - `<major>.<minor>`: Emit the explicitly requested IFS version (for example,
-  `3.0` or `3.1`). If the output stub uses features that require a newer IFS
-  version than the requested version (such as `Unique: true`, which requires
-  IFS 3.1 or later), an error is reported.
+  `3.0`, `3.1`, or `3.2`). If the output stub uses features that require a
+  newer IFS version than the requested version (such as `Unique: true`, which
+  requires IFS 3.1 or later, or symbol versioning via `Version`/`Default`,
+  which requires IFS 3.2 or later), an error is reported.
 :::
 
 :::{option} --output-tbd=<output-filename>

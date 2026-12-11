@@ -2,8 +2,8 @@
 ## (--strip-undefined and --exclude before conflict checks), and the
 ## --strip-needed without --strip-undefined warning.
 
-# RUN: %python -c "import sys; open(sys.argv[1], 'w').write('--- !ifs-v1\nIfsVersion: 3.0\nTarget: x86_64-unknown-linux-gnu\nNeededLibs: [libdep.so]\nSymbols:\n  - { Name: shared_fn, Type: Func, Undefined: true }\n  - { Name: only_undef, Type: Object, Size: 8, Undefined: true }\n  - { Name: internal_bad, Version: V1, Type: Func, Default: true }\n...\n')" %t.a.ifs
-# RUN: %python -c "import sys; open(sys.argv[1], 'w').write('--- !ifs-v1\nIfsVersion: 3.0\nTarget: x86_64-unknown-linux-gnu\nNeededLibs: [libdep.so]\nSymbols:\n  - { Name: shared_fn, Type: Func }\n  - { Name: only_undef, Type: Func, Undefined: true }\n  - { Name: internal_bad, Version: V2, Type: Object, Size: 4, Default: true }\n...\n')" %t.b.ifs
+# RUN: %python -c "import sys; open(sys.argv[1], 'w').write('--- !ifs-v1\nIfsVersion: 3.2\nTarget: x86_64-unknown-linux-gnu\nNeededLibs: [libdep.so]\nSymbols:\n  - { Name: shared_fn, Type: Func, Undefined: true }\n  - { Name: only_undef, Type: Object, Size: 8, Undefined: true }\n  - { Name: internal_bad, Version: V1, Type: Func, Default: true }\n...\n')" %t.a.ifs
+# RUN: %python -c "import sys; open(sys.argv[1], 'w').write('--- !ifs-v1\nIfsVersion: 3.2\nTarget: x86_64-unknown-linux-gnu\nNeededLibs: [libdep.so]\nSymbols:\n  - { Name: shared_fn, Type: Func }\n  - { Name: only_undef, Type: Func, Undefined: true }\n  - { Name: internal_bad, Version: V2, Type: Object, Size: 4, Default: true }\n...\n')" %t.b.ifs
 
 ## 1. Without --strip-undefined, defined vs undefined on the same symbol fails.
 # RUN: not llvm-ifs --input-format=IFS --exclude='internal_*' --output-ifs=- %t.a.ifs %t.b.ifs 2>&1 | FileCheck %s --check-prefix=UNDEF-ERR

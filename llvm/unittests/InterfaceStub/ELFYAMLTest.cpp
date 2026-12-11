@@ -79,7 +79,7 @@ TEST(ElfYamlTextAPI, YAMLReadsInvalidSymbols) {
 
   const char DefaultWithoutVersion[] =
       "--- !ifs-v1\n"
-      "IfsVersion: 3.0\n"
+      "IfsVersion: 3.2\n"
       "Target: x86_64-unknown-linux-gnu\n"
       "Symbols:\n"
       "  - { Name: unversioned, Type: Func, Default: true }\n"
@@ -91,7 +91,7 @@ TEST(ElfYamlTextAPI, YAMLReadsInvalidSymbols) {
 
   const char DefaultOnUndefined[] =
       "--- !ifs-v1\n"
-      "IfsVersion: 3.0\n"
+      "IfsVersion: 3.2\n"
       "Target: x86_64-unknown-linux-gnu\n"
       "Symbols:\n"
       "  - { Name: ext, Version: V1, Type: Func, Default: true, Undefined: "
@@ -103,7 +103,7 @@ TEST(ElfYamlTextAPI, YAMLReadsInvalidSymbols) {
 
   const char MultipleDefaults[] =
       "--- !ifs-v1\n"
-      "IfsVersion: 3.0\n"
+      "IfsVersion: 3.2\n"
       "Target: x86_64-unknown-linux-gnu\n"
       "Symbols:\n"
       "  - { Name: foo, Version: V1, Type: Func, Default: true }\n"
@@ -115,7 +115,7 @@ TEST(ElfYamlTextAPI, YAMLReadsInvalidSymbols) {
 
   const char UnversionedPlusDefault[] =
       "--- !ifs-v1\n"
-      "IfsVersion: 3.0\n"
+      "IfsVersion: 3.2\n"
       "Target: x86_64-unknown-linux-gnu\n"
       "Symbols:\n"
       "  - { Name: foo, Type: Func }\n"
@@ -129,7 +129,7 @@ TEST(ElfYamlTextAPI, YAMLReadsInvalidSymbols) {
   // undefined references is valid.
   const char ValidDefaultAndCompat[] =
       "--- !ifs-v1\n"
-      "IfsVersion: 3.0\n"
+      "IfsVersion: 3.2\n"
       "Target: x86_64-unknown-linux-gnu\n"
       "Symbols:\n"
       "  - { Name: foo, Version: V1, Type: Func }\n"
@@ -293,7 +293,6 @@ TEST(ElfYamlTextAPI, YAMLWritesTBESymbols) {
       "  - { Name: foo, Type: NoType, Size: 99, Warning: Does nothing }\n"
       "  - { Name: nor, Type: Func, Undefined: true }\n"
       "  - { Name: not, Type: Unknown, Size: 12345678901234 }\n"
-      "  - { Name: ver, Version: VER, Type: Func }\n"
       "...\n";
   IFSStub Stub;
   Stub.IfsVersion = VersionTuple(1, 0);
@@ -327,19 +326,11 @@ TEST(ElfYamlTextAPI, YAMLWritesTBESymbols) {
   SymNot.Undefined = false;
   SymNot.Weak = false;
 
-  IFSSymbol SymVer("ver");
-  SymVer.Version = "VER";
-  SymVer.Size = 128u;
-  SymVer.Type = IFSSymbolType::Func;
-  SymVer.Undefined = false;
-  SymVer.Weak = false;
-
   // Symbol order is preserved instead of being sorted.
   Stub.Symbols.push_back(SymBar);
   Stub.Symbols.push_back(SymFoo);
   Stub.Symbols.push_back(SymNor);
   Stub.Symbols.push_back(SymNot);
-  Stub.Symbols.push_back(SymVer);
 
   // Ensure move constructor works as expected.
   IFSStub Moved = std::move(Stub);
@@ -440,13 +431,13 @@ TEST(ElfYamlTextAPI, YAMLUniqueSymbols) {
 
   const char UnsupportedMinor[] =
       "--- !ifs-v1\n"
-      "IfsVersion:      3.2\n"
+      "IfsVersion:      3.3\n"
       "Target:          { ObjectFormat: ELF, Arch: x86_64, Endianness: "
       "little, BitWidth: 64 }\n"
       "Symbols: []\n"
       "...\n";
   ASSERT_THAT_ERROR(readIFSFromBuffer(UnsupportedMinor).takeError(),
-                    FailedWithMessage("IFS version 3.2 is unsupported."));
+                    FailedWithMessage("IFS version 3.3 is unsupported."));
 
   const char InvalidBoth[] =
       "--- !ifs-v1\n"
@@ -472,6 +463,50 @@ TEST(ElfYamlTextAPI, YAMLUniqueSymbols) {
   ASSERT_THAT_ERROR(
       writeIFSToOutputStream(InvalidOS, InvalidStub),
       FailedWithMessage("IFS symbol 'bad_sym' cannot be both Weak and Unique"));
+}
+
+TEST(ElfYamlTextAPI, YAMLVersionedSymbols) {
+  const char Data[] =
+      "--- !ifs-v1\n"
+      "IfsVersion:      3.2\n"
+      "Target:          { ObjectFormat: ELF, Arch: x86_64, Endianness: "
+      "little, BitWidth: 64 }\n"
+      "Symbols:\n"
+      "  - { Name: compat_fn, Version: VER_1, Type: Func }\n"
+      "  - { Name: default_fn, Version: VER_2, Type: Func, Default: true }\n"
+      "  - { Name: ext_fn, Version: DEP_1, Type: Func, Undefined: true }\n"
+      "  - { Name: plain_fn, Version: '', Type: Func, Default: false }\n"
+      "...\n";
+  Expected<std::unique_ptr<IFSStub>> StubOrErr = readIFSFromBuffer(Data);
+  ASSERT_THAT_ERROR(StubOrErr.takeError(), Succeeded());
+  std::unique_ptr<IFSStub> Stub = std::move(*StubOrErr);
+  EXPECT_EQ(Stub->IfsVersion, VersionTuple(3, 2));
+  ASSERT_EQ(Stub->Symbols.size(), 4u);
+
+  EXPECT_EQ(Stub->Symbols[0].Version, "VER_1");
+  EXPECT_FALSE(Stub->Symbols[0].Default);
+  EXPECT_EQ(Stub->Symbols[1].Version, "VER_2");
+  EXPECT_TRUE(Stub->Symbols[1].Default);
+  EXPECT_EQ(Stub->Symbols[2].Version, "DEP_1");
+  EXPECT_TRUE(Stub->Symbols[2].Undefined);
+  EXPECT_TRUE(Stub->Symbols[3].Version.empty());
+  EXPECT_FALSE(Stub->Symbols[3].Default);
+
+  const char ExpectedOut[] =
+      "--- !ifs-v1\n"
+      "IfsVersion:      3.2\n"
+      "Target:          { ObjectFormat: ELF, Arch: x86_64, Endianness: "
+      "little, BitWidth: 64 }\n"
+      "Symbols:\n"
+      "  - { Name: compat_fn, Version: VER_1, Type: Func }\n"
+      "  - { Name: default_fn, Version: VER_2, Type: Func, Default: true }\n"
+      "  - { Name: ext_fn, Version: DEP_1, Type: Func, Undefined: true }\n"
+      "  - { Name: plain_fn, Type: Func }\n"
+      "...\n";
+  std::string Result;
+  raw_string_ostream OS(Result);
+  ASSERT_THAT_ERROR(writeIFSToOutputStream(OS, *Stub), Succeeded());
+  compareByLine(Result, ExpectedOut);
 }
 
 TEST(ElfYamlTextAPI, ELFUniqueStubRoundTrip) {
@@ -603,8 +638,9 @@ TEST(ElfYamlTextAPI, ValidateIFSVersion) {
 
   ASSERT_THAT_ERROR(validateIFSVersion(Stub, VersionTuple(3, 0)), Succeeded());
   ASSERT_THAT_ERROR(validateIFSVersion(Stub, VersionTuple(3, 1)), Succeeded());
-  ASSERT_THAT_ERROR(validateIFSVersion(Stub, VersionTuple(3, 2)),
-                    FailedWithMessage("IFS version 3.2 is unsupported."));
+  ASSERT_THAT_ERROR(validateIFSVersion(Stub, VersionTuple(3, 2)), Succeeded());
+  ASSERT_THAT_ERROR(validateIFSVersion(Stub, VersionTuple(3, 3)),
+                    FailedWithMessage("IFS version 3.3 is unsupported."));
 
   std::string V30Out;
   raw_string_ostream V30OS(V30Out);
@@ -630,9 +666,9 @@ TEST(ElfYamlTextAPI, ValidateIFSVersion) {
       FailedWithMessage("IFS symbol 'unique_obj' uses Unique binding, which "
                         "requires IFS version 3.1 or later (got 3.0)"));
 
-  Stub.IfsVersion = VersionTuple(3, 2);
+  Stub.IfsVersion = VersionTuple(3, 3);
   ASSERT_THAT_ERROR(writeIFSToOutputStream(FailedOS, Stub),
-                    FailedWithMessage("IFS version 3.2 is unsupported."));
+                    FailedWithMessage("IFS version 3.3 is unsupported."));
 
   const char V30WithUnique[] =
       "--- !ifs-v1\n"
@@ -646,6 +682,83 @@ TEST(ElfYamlTextAPI, ValidateIFSVersion) {
       readIFSFromBuffer(V30WithUnique).takeError(),
       FailedWithMessage("IFS symbol 'unique_obj' uses Unique binding, which "
                         "requires IFS version 3.1 or later (got 3.0)"));
+
+  IFSSymbol VerSym("ver_fn");
+  VerSym.Type = IFSSymbolType::Func;
+  VerSym.Version = "VER_1";
+  VerSym.Default = true;
+  Stub.Symbols = {VerSym};
+  ASSERT_THAT_ERROR(validateIFSVersion(Stub, VersionTuple(3, 2)), Succeeded());
+  ASSERT_THAT_ERROR(
+      validateIFSVersion(Stub, VersionTuple(3, 1)),
+      FailedWithMessage("IFS symbol 'ver_fn' uses symbol versioning, which "
+                        "requires IFS version 3.2 or later (got 3.1)"));
+  Stub.IfsVersion = VersionTuple(3, 1);
+  ASSERT_THAT_ERROR(
+      writeIFSToOutputStream(FailedOS, Stub),
+      FailedWithMessage("IFS symbol 'ver_fn' uses symbol versioning, which "
+                        "requires IFS version 3.2 or later (got 3.1)"));
+
+  IFSSymbol UndefVerSym("undef_ver");
+  UndefVerSym.Type = IFSSymbolType::Func;
+  UndefVerSym.Version = "DEP_1";
+  UndefVerSym.Undefined = true;
+  Stub.Symbols = {UndefVerSym};
+  ASSERT_THAT_ERROR(
+      validateIFSVersion(Stub, VersionTuple(3, 1)),
+      FailedWithMessage("IFS symbol 'undef_ver' uses symbol versioning, which "
+                        "requires IFS version 3.2 or later (got 3.1)"));
+
+  IFSSymbol BareDefaultSym("bare_default");
+  BareDefaultSym.Type = IFSSymbolType::Func;
+  BareDefaultSym.Default = true;
+  Stub.Symbols = {BareDefaultSym};
+  ASSERT_THAT_ERROR(
+      validateIFSVersion(Stub, VersionTuple(3, 1)),
+      FailedWithMessage("IFS symbol 'bare_default' uses symbol versioning, "
+                        "which requires IFS version 3.2 or later (got 3.1)"));
+
+  IFSSymbol UniqueVerSym("unique_ver");
+  UniqueVerSym.Type = IFSSymbolType::Object;
+  UniqueVerSym.Size = 8u;
+  UniqueVerSym.Unique = true;
+  UniqueVerSym.Version = "VER_1";
+  Stub.Symbols = {UniqueVerSym};
+  ASSERT_THAT_ERROR(
+      validateIFSVersion(Stub, VersionTuple(3, 0)),
+      FailedWithMessage("IFS symbol 'unique_ver' uses symbol versioning, which "
+                        "requires IFS version 3.2 or later (got 3.0)"));
+  ASSERT_THAT_ERROR(
+      validateIFSVersion(Stub, VersionTuple(3, 1)),
+      FailedWithMessage("IFS symbol 'unique_ver' uses symbol versioning, which "
+                        "requires IFS version 3.2 or later (got 3.1)"));
+  ASSERT_THAT_ERROR(validateIFSVersion(Stub, VersionTuple(3, 2)), Succeeded());
+
+  const char V31WithVersion[] =
+      "--- !ifs-v1\n"
+      "IfsVersion:      3.1\n"
+      "Target:          { ObjectFormat: ELF, Arch: x86_64, Endianness: "
+      "little, BitWidth: 64 }\n"
+      "Symbols:\n"
+      "  - { Name: ver_fn, Version: VER_1, Type: Func }\n"
+      "...\n";
+  ASSERT_THAT_ERROR(
+      readIFSFromBuffer(V31WithVersion).takeError(),
+      FailedWithMessage("IFS symbol 'ver_fn' uses symbol versioning, which "
+                        "requires IFS version 3.2 or later (got 3.1)"));
+
+  const char V31WithBareDefault[] =
+      "--- !ifs-v1\n"
+      "IfsVersion:      3.1\n"
+      "Target:          { ObjectFormat: ELF, Arch: x86_64, Endianness: "
+      "little, BitWidth: 64 }\n"
+      "Symbols:\n"
+      "  - { Name: bare_default, Type: Func, Default: true }\n"
+      "...\n";
+  ASSERT_THAT_ERROR(
+      readIFSFromBuffer(V31WithBareDefault).takeError(),
+      FailedWithMessage("IFS symbol 'bare_default' uses symbol versioning, "
+                        "which requires IFS version 3.2 or later (got 3.1)"));
 }
 
 TEST(ElfYamlTextAPI, GetMinimumIFSVersion) {
@@ -680,4 +793,26 @@ TEST(ElfYamlTextAPI, GetMinimumIFSVersion) {
   UndefUniqueSym.Unique = true;
   Stub.Symbols.push_back(UndefUniqueSym);
   EXPECT_EQ(getMinimumIFSVersion(Stub), VersionTuple(3, 1));
+
+  IFSSymbol VerSym("ver_fn");
+  VerSym.Type = IFSSymbolType::Func;
+  VerSym.Version = "VER_1";
+  Stub.Symbols = {VerSym};
+  EXPECT_EQ(getMinimumIFSVersion(Stub), VersionTuple(3, 2));
+
+  IFSSymbol UndefVerSym("undef_ver");
+  UndefVerSym.Type = IFSSymbolType::Func;
+  UndefVerSym.Version = "DEP_1";
+  UndefVerSym.Undefined = true;
+  Stub.Symbols = {UndefVerSym};
+  EXPECT_EQ(getMinimumIFSVersion(Stub), VersionTuple(3, 2));
+
+  IFSSymbol BareDefaultSym("bare_default");
+  BareDefaultSym.Type = IFSSymbolType::Func;
+  BareDefaultSym.Default = true;
+  Stub.Symbols = {BareDefaultSym};
+  EXPECT_EQ(getMinimumIFSVersion(Stub), VersionTuple(3, 2));
+
+  Stub.Symbols = {UniqueSym, VerSym};
+  EXPECT_EQ(getMinimumIFSVersion(Stub), VersionTuple(3, 2));
 }

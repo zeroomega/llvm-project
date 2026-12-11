@@ -5,7 +5,7 @@
 # RUN: llvm-readelf --all - | FileCheck %s --check-prefixes=CHECK-ELF
 
 # CHECK-IFS: --- !ifs-v1
-# CHECK-IFS-NEXT: IfsVersion: 3.0
+# CHECK-IFS-NEXT: IfsVersion: 3.2
 # CHECK-IFS-NEXT: SoName: libfoo.so
 # CHECK-IFS-NEXT: Target:          x86_64-unknown-linux-gnu
 # CHECK-IFS-NEXT: Symbols:
@@ -22,7 +22,7 @@
 # CHECK-ELF: Rev: 1  Flags: none  Index: 2  Cnt: 1  Name: VER
 
 --- !ifs-v1
-IfsVersion: 3.0
+IfsVersion: 3.2
 SoName: libfoo.so
 Target: x86_64-unknown-linux-gnu
 Symbols:
